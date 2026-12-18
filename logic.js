@@ -44,14 +44,17 @@
     if (!["first", "second"].includes(auctionType)) throw new Error("auctionType must be first or second");
     const rand = mulberry32(seed);
     let filled = 0, revenue = 0, timedOut = 0, belowFloor = 0;
-    const wins = {}, latencySum = {}, responses = {};
-    partners.forEach(p => { wins[p.name] = 0; latencySum[p.name] = 0; responses[p.name] = 0; });
+    const wins = {}, latencySum = {}, responses = {}, attempts = {}, partnerTimeouts = {}, latenciesAll = {};
+    partners.forEach(p => { wins[p.name] = 0; latencySum[p.name] = 0; responses[p.name] = 0; attempts[p.name] = 0; partnerTimeouts[p.name] = 0; latenciesAll[p.name] = []; });
     for (let i = 0; i < impressions; i++) {
       const bids = [];
       for (const p of partners) {
         if (rand() > p.participation) continue;
         const latency = Math.max(20, normal(rand, p.meanLatency, p.meanLatency * 0.35));
-        if (latency > timeoutMs) { timedOut++; continue; }
+        // Record every participating attempt BEFORE timeout censoring, so
+        // p50/p95 describe the partner, not just the bids that arrived in time.
+        attempts[p.name]++; latenciesAll[p.name].push(latency);
+        if (latency > timeoutMs) { timedOut++; partnerTimeouts[p.name]++; continue; }
         responses[p.name]++; latencySum[p.name] += latency;
         const bid = Math.max(0.01, normal(rand, p.meanBid, p.sd));
         if (bid < floor) { belowFloor++; continue; }
@@ -67,22 +70,39 @@
       synthetic: true, impressions, filled,
       fillRate: +(filled / impressions).toFixed(4),
       revenueUsd: +revenue.toFixed(2),
+      // eCPM is revenue per 1,000 FILLED impressions; yield is per 1,000
+      // REQUESTS (filled + unfilled). Yield = fillRate x eCPM, so it cannot
+      // be flattered by raising the floor and filling almost nothing.
       ecpmUsd: filled ? +(revenue / filled * 1000).toFixed(2) : 0,
+      yieldPer1kRequestsUsd: +(revenue / impressions * 1000).toFixed(2),
       timedOutBids: timedOut, belowFloorBids: belowFloor,
       partners: partners.map(p => ({
         name: p.name, wins: wins[p.name],
-        winRate: filled ? +(wins[p.name] / filled).toFixed(4) : 0,
+        winRate: filled ? +(wins[p.name] / filled).toFixed(4) : 0, // denominator: filled impressions
+        winRateOfFilled: filled ? +(wins[p.name] / filled).toFixed(4) : 0,
+        winRateOfRequests: +(wins[p.name] / impressions).toFixed(4),
+        // avgLatencyMs is censored (in-time responses only); p50/p95/avgAll
+        // are uncensored across all participating attempts.
         avgLatencyMs: responses[p.name] ? Math.round(latencySum[p.name] / responses[p.name]) : 0,
-        responses: responses[p.name],
+        avgLatencyAllMs: attempts[p.name] ? Math.round(latenciesAll[p.name].reduce((a, b) => a + b, 0) / attempts[p.name]) : 0,
+        latencyP50Ms: Math.round(percentile(latenciesAll[p.name], 50)),
+        latencyP95Ms: Math.round(percentile(latenciesAll[p.name], 95)),
+        responses: responses[p.name], attempts: attempts[p.name], timedOut: partnerTimeouts[p.name],
       })),
     };
   }
 
+  function percentile(values, pct) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(pct / 100 * sorted.length) - 1));
+    return sorted[idx];
+  }
   function floorSweep(base, floors) {
-    return floors.map(floor => { const r = simulate({ ...base, floor }); return { floor, fillRate: r.fillRate, ecpmUsd: r.ecpmUsd, revenueUsd: r.revenueUsd }; });
+    return floors.map(floor => { const r = simulate({ ...base, floor }); return { floor, fillRate: r.fillRate, ecpmUsd: r.ecpmUsd, revenueUsd: r.revenueUsd, yieldPer1kRequestsUsd: r.yieldPer1kRequestsUsd }; });
   }
   function timeoutSweep(base, timeouts) {
-    return timeouts.map(timeoutMs => { const r = simulate({ ...base, timeoutMs }); return { timeoutMs, fillRate: r.fillRate, revenueUsd: r.revenueUsd }; });
+    return timeouts.map(timeoutMs => { const r = simulate({ ...base, timeoutMs }); return { timeoutMs, fillRate: r.fillRate, revenueUsd: r.revenueUsd, yieldPer1kRequestsUsd: r.yieldPer1kRequestsUsd }; });
   }
 
   // Illustrative OpenRTB 2.x-style payloads generated from settings.
@@ -121,7 +141,7 @@
     ["adomain", "Advertiser domains, used for brand-safety checks."],
   ];
 
-  const api = { mulberry32, PRESETS, simulate, floorSweep, timeoutSweep, samplePayloads, FIELD_NOTES };
+  const api = { mulberry32, PRESETS, simulate, percentile, floorSweep, timeoutSweep, samplePayloads, FIELD_NOTES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.BidLab = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -51,3 +51,28 @@ test("validation errors", () => {
   assert.throws(() => B.simulate({ ...base, floor: -1 }), /negative/);
   assert.throws(() => B.simulate({ ...base, auctionType: "third" }), /first or second/);
 });
+
+test("yield per 1k requests = revenue/requests and fill x eCPM", () => {
+  const r = B.simulate(base);
+  assert.ok(Math.abs(r.yieldPer1kRequestsUsd - r.revenueUsd / r.impressions * 1000) < 0.02);
+  assert.ok(Math.abs(r.yieldPer1kRequestsUsd - r.fillRate * r.ecpmUsd) < 0.05);
+  assert.ok(r.yieldPer1kRequestsUsd <= r.ecpmUsd);
+  const sweep = B.floorSweep(base, [2, 12, 24]);
+  for (const s of sweep) assert.ok(Math.abs(s.yieldPer1kRequestsUsd - s.fillRate * s.ecpmUsd) < 0.05);
+});
+
+test("latency p50/p95 are uncensored; win rate denominator is filled", () => {
+  const r = B.simulate(base); // CTV, 800ms timeout; partner C mean latency 760ms
+  const c = r.partners[2];
+  assert.ok(c.timedOut > 0 && c.attempts > c.responses);
+  assert.ok(c.avgLatencyAllMs > c.avgLatencyMs, `${c.avgLatencyAllMs} vs censored ${c.avgLatencyMs}`);
+  assert.ok(c.latencyP95Ms > 800); // tail beyond timeout is visible, not censored away
+  assert.ok(c.latencyP50Ms <= c.latencyP95Ms);
+  for (const p of r.partners) {
+    assert.strictEqual(p.winRate, p.winRateOfFilled);
+    assert.ok(Math.abs(p.winRateOfFilled - p.wins / r.filled) < 0.001);
+    assert.ok(Math.abs(p.winRateOfRequests - p.wins / r.impressions) < 0.001);
+  }
+  assert.strictEqual(B.percentile([10, 20, 30, 40], 50), 20);
+  assert.strictEqual(B.percentile([], 95), 0);
+});
