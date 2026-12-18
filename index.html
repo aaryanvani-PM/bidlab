@@ -1,187 +1,520 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BidLab — the auction floor, slowed down</title>
-<meta name="description" content="OpenRTB auction simulator: floor price, timeout and auction-type trade-offs, yield per 1k requests, synthetic demand partners. Prototype by Aryan Vani.">
-<meta property="og:type" content="website"><meta property="og:title" content="BidLab — the auction floor, slowed down">
+<title>BidLab — who wins the ad auction, and what does the publisher earn?</title>
+<meta name="description" content="A plain-language OpenRTB / header-bidding auction simulator with synthetic demand partners. Move the floor price and timeout, and see fill, price and revenue trade against each other. Prototype by Aryan Vani.">
+<meta property="og:type" content="website"><meta property="og:title" content="BidLab — who wins the ad auction, and what does the publisher earn?">
 <meta property="og:description" content="OpenRTB auction simulator: floor, timeout, fill, eCPM and yield per 1,000 requests with synthetic partners.">
 <meta property="og:url" content="https://aaryanvani-pm.github.io/bidlab/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#06080b;--panel:#0b0f14;--panel2:#10161e;--ink:#e8eef4;--muted:#8b98a5;--amber:#ffb000;--green:#2ee66b;--red:#ff4d3d;--cyan:#35c4e8;--line:#26313d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px;line-height:1.55}
-a{color:var(--cyan)}:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-.ticker{position:sticky;top:0;z-index:5;background:#000;color:var(--muted);font-size:12px;padding:9px 14px;display:flex;gap:26px;flex-wrap:wrap;border-bottom:1px solid var(--amber);text-transform:uppercase;letter-spacing:.06em}
-.ticker b{color:var(--amber);font-size:14px}.ticker .down{color:var(--red)}.ticker .up{color:var(--green)}
-.wrap{max-width:none;margin:0;padding:0 14px}
-.hero{padding:22px 0 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(320px,1.2fr) 2fr;gap:28px;align-items:start}
-.kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin:0}
-h1{font-size:clamp(30px,4.4vw,52px);line-height:1.02;margin:8px 0 12px;font-weight:800;text-transform:uppercase;letter-spacing:-.02em}
-.lede{font-size:14px;color:#c4d0da;max-width:58ch}
-.why{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:0}
-.why div{padding:14px;background:var(--panel)}
-.why h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--amber);margin:0 0 7px}.why p{margin:0;font-size:12.5px;color:#c4d0da}
-.cta{display:inline-block;background:var(--amber);color:#000;font-weight:800;padding:11px 18px;text-decoration:none;text-transform:uppercase;letter-spacing:.06em;margin-top:16px}
+:root{
+  --bg:#06080b; --panel:#0b0f14; --panel2:#10161e; --panel3:#141d27;
+  --ink:#eef3f7; --body:#d3dde6; --muted:#a8b6c2;
+  --amber:#ffb000; --amber-ink:#ffe1a1; --green:#2ee66b; --red:#ff7a6e; --cyan:#35c4e8;
+  --line:#2b3846;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,monospace;font-size:15.5px;line-height:1.6}
+a{color:var(--cyan)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--amber);color:#000;font-weight:800;padding:14px 18px;z-index:20}
+.skip:focus{left:0}
+
+/* --- ticker: the signature strip, now readable --- */
+.ticker{position:sticky;top:0;z-index:5;background:#000;color:var(--muted);font-size:12.5px;padding:10px 16px;display:flex;gap:8px 28px;flex-wrap:wrap;border-bottom:2px solid var(--amber);text-transform:uppercase;letter-spacing:.05em}
+.ticker b{color:var(--amber);font-size:14px;font-variant-numeric:tabular-nums}
+.ticker .down b{color:var(--red)} .ticker .up{color:var(--green);font-weight:600}
+
+section[id],details[id],.floor{scroll-margin-top:64px}
+.wrap{max-width:1440px;margin:0 auto;padding:0 18px 8px}
+
+/* --- hero: what / why / how, all above the fold --- */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:36px;align-items:start;padding:34px 0 28px;border-bottom:1px solid var(--line)}
+.badge{display:inline-block;border:1px solid var(--amber);color:var(--amber-ink);background:#1a1200;font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;margin:0 0 16px}
+h1{font-size:clamp(32px,4.2vw,54px);line-height:1.08;margin:0 0 18px;font-weight:800;letter-spacing:-.02em;overflow-wrap:break-word}
+h1 .amber{color:var(--amber)}
+.lede{font-size:17px;line-height:1.65;color:var(--body);max-width:62ch;margin:0 0 14px}
+.lede b{color:var(--ink)}
+.why{font-size:15px;color:var(--muted);max-width:62ch;margin:0}
+.why b{color:var(--body)}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.cta{display:inline-flex;align-items:center;min-height:52px;background:var(--amber);color:#000;font-weight:800;font-size:15px;padding:12px 22px;text-decoration:none;text-transform:uppercase;letter-spacing:.05em}
 .cta:hover{background:var(--green)}
-.floor{display:grid;grid-template-columns:290px 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:14px 0}
-.controls{background:var(--panel);padding:16px}
-.controls h2,.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--amber);margin:0 0 6px}
-label{display:block;font-size:11px;font-weight:700;margin:16px 0 5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-label output{color:var(--amber)}
-select{width:100%;padding:9px;border:1px solid var(--line);background:#000;color:var(--ink);font:inherit;border-radius:0}
-input[type=range]{width:100%;accent-color:var(--amber);height:28px}
-.readout{background:var(--panel2);padding:16px;min-width:0}
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
-.stat{padding:12px;background:#000}
-.stat .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
-.stat .v{font-size:29px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--green)}
-.takeaway{border:1px solid var(--amber);color:#ffe1a1;background:#1a1200;padding:12px 14px;margin:14px 0;font-size:13.5px}
-.notice{font-size:12.5px;color:var(--muted)}
-.charts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:14px 0}
-.panel{background:var(--panel);padding:16px;min-width:0}
-canvas{width:100%;height:210px;background:#000;border:1px solid var(--line)}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
-caption{text-align:left;color:var(--amber);text-transform:uppercase;letter-spacing:.08em;font-size:11px;padding:8px 0}th{color:var(--muted);text-transform:uppercase;font-size:10.5px;letter-spacing:.08em}th:first-child,td:first-child{text-align:left}
-.tablewrap{overflow-x:auto}
-pre{background:#000;color:#a7e8b5;border:1px solid var(--line);padding:14px;overflow:auto;font-size:11.5px;max-height:360px;line-height:1.45}
-details{border:1px solid var(--line);background:var(--panel);margin:12px 0}summary{font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:12px;padding:14px;cursor:pointer;min-height:44px;color:var(--amber)}
-details .inner{padding:0 16px 16px}
-footer{padding:20px 0 36px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
-@media(max-width:900px){.hero,.charts{grid-template-columns:1fr}.why{grid-template-columns:1fr}.floor{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.cta.ghost{background:transparent;color:var(--amber);border:1px solid var(--amber)}
+.cta.ghost:hover{color:#000;background:var(--amber)}
+.start{background:var(--panel);border:1px solid var(--line);padding:20px 22px}
+.start h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--amber);margin:0 0 14px}
+.start ol{margin:0;padding:0;list-style:none;counter-reset:step}
+.start li{counter-increment:step;display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px;color:var(--body)}
+.start li:first-child{border-top:0;padding-top:2px}
+.start li::before{content:counter(step);display:flex;align-items:center;justify-content:center;width:30px;height:30px;background:var(--amber);color:#000;font-weight:800;font-size:15px}
+.start li b{color:var(--ink)}
+.honest{margin:16px 0 0;border-left:3px solid var(--red);padding:4px 0 4px 14px;font-size:14px;color:var(--muted)}
+.honest b{color:var(--red)}
+
+/* --- section headings --- */
+.section-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:34px 0 6px}
+.section-head .num{color:var(--amber);font-weight:800;font-size:15px}
+.section-head h2{font-size:22px;margin:0;letter-spacing:-.01em}
+.section-sub{color:var(--muted);font-size:14.5px;margin:0 0 18px;max-width:78ch}
+
+/* --- guided scenarios --- */
+.scenarios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.scenario{appearance:none;text-align:left;background:var(--panel);color:var(--ink);border:0;border-top:4px solid var(--line);font:inherit;padding:18px;min-height:52px;cursor:pointer;width:100%}
+.scenario:hover{background:var(--panel3)}
+.scenario[aria-pressed="true"]{background:#1a1200;border-top-color:var(--amber)}
+.scenario .tag{display:block;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--amber);margin-bottom:8px}
+.scenario .title{display:block;font-size:17px;font-weight:800;line-height:1.3;margin-bottom:8px}
+.scenario .q{display:block;font-size:14px;color:var(--body);line-height:1.55;margin-bottom:12px}
+.scenario .settings{display:block;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* --- controls + readout --- */
+.floor{display:grid;grid-template-columns:330px minmax(0,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:18px}
+.controls{background:var(--panel);padding:22px}
+.readout{background:var(--panel2);padding:22px;min-width:0}
+.controls h2,.panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--amber);margin:0 0 8px}
+.controls .intro{font-size:14px;color:var(--muted);margin:0}
+label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;font-weight:600;margin:24px 0 4px;text-transform:uppercase;letter-spacing:.07em;color:var(--body)}
+label output{color:var(--amber);font-size:17px;font-weight:800;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.help{font-size:13.5px;color:var(--muted);margin:0 0 6px;line-height:1.55}
+select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);background:#000;color:var(--ink);font:inherit;font-size:15px;border-radius:0}
+input[type=range]{width:100%;accent-color:var(--amber);height:44px;margin:0;cursor:pointer}
+.scale{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-4px}
+.seed-note{border-top:1px solid var(--line);margin-top:24px;padding-top:14px;font-size:13.5px;color:var(--muted)}
+
+.takeaway{border:1px solid var(--amber);border-left:6px solid var(--amber);background:#1a1200;padding:16px 18px;margin:0 0 14px}
+.takeaway .k{display:block;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:var(--amber);margin-bottom:6px}
+.takeaway p{margin:0;font-size:16.5px;line-height:1.6;color:var(--amber-ink)}
+.notice-box{border:1px solid var(--line);background:var(--panel);padding:14px 18px;margin:0 0 18px;font-size:14.5px;color:var(--body)}
+.notice-box .k{display:block;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:var(--cyan);margin-bottom:6px}
+.notice-box p{margin:0}
+
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.stat{padding:14px;background:#000;min-width:0}
+.stat .k{font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);line-height:1.4}
+.stat .v{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--green);line-height:1.2;margin:4px 0 2px;overflow-wrap:break-word}
+.stat .sub{font-size:12.5px;color:var(--muted);line-height:1.45}
+.discards{font-size:14.5px;color:var(--body);margin:16px 0 0}
+.discards b{color:var(--red)}
+
+/* --- tables --- */
+.panel{background:var(--panel);border:1px solid var(--line);padding:22px;margin-top:18px;min-width:0}
+.panel .explain{font-size:14.5px;color:var(--muted);margin:0 0 14px;max-width:86ch}
+.panel .explain b{color:var(--body)}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tablewrap:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:640px}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+caption{text-align:left;color:var(--amber);font-size:13px;font-weight:600;padding:0 0 10px;white-space:normal}
+thead th{color:var(--muted);text-transform:uppercase;font-size:12.5px;letter-spacing:.06em;line-height:1.45;vertical-align:bottom;white-space:normal}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tbody th{font-weight:600;color:var(--ink)}
+
+/* --- charts --- */
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:18px}
+.charts .panel{border:0;margin-top:0}
+.legend{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:13.5px;color:var(--body);margin:0 0 12px;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:8px}
+.swatch{width:22px;height:4px;flex:none}
+canvas{display:block;width:100%;height:290px;background:#000;border:1px solid var(--line)}
+.axis-note{font-size:13px;color:var(--muted);margin:10px 0 0}
+.axis-note b{color:var(--body)}
+
+/* --- details / payloads --- */
+details{border:1px solid var(--line);background:var(--panel);margin:18px 0 0}
+summary{display:flex;align-items:center;min-height:52px;font-weight:800;font-size:15px;padding:12px 18px;cursor:pointer;color:var(--amber)}
+summary:hover{background:var(--panel3)}
+details .inner{padding:4px 18px 20px;font-size:14.5px;color:var(--body);max-width:92ch}
+details .inner p{margin:0 0 12px}
+details h3{font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:20px 0 8px}
+pre{background:#000;color:#a7e8b5;border:1px solid var(--line);padding:16px;overflow:auto;font-size:13px;max-height:380px;line-height:1.55;margin:0}
+footer{padding:26px 0 40px;margin-top:30px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;max-width:92ch}
+footer a{white-space:nowrap}
+
+@media(max-width:1020px){
+  .hero{grid-template-columns:minmax(0,1fr);gap:26px}
+  .floor{grid-template-columns:minmax(0,1fr)}
+  .charts{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:680px){
+  body{font-size:15px}
+  .wrap{padding:0 12px 8px}
+  .ticker{gap:4px 18px;padding:9px 12px}
+  .hero{padding:24px 0 22px}
+  .lede{font-size:16px}
+  .scenarios{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat .v{font-size:26px}
+  .controls,.readout,.panel{padding:18px 16px}
+  canvas{height:250px}
+  .cta{width:100%;justify-content:center}
+  .section-head h2{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
 </style></head><body>
-<div class="ticker" aria-label="Live simulated auction readout">
-<span>BIDLAB FLOOR</span><span>FILL <b id="tFill">–</b></span><span>eCPM <b id="tEcpm">–</b></span><span>YIELD/1K REQ <b id="tYield">–</b></span><span>REVENUE <b id="tRev">–</b></span><span class="down">TIMED OUT <b id="tOut">–</b></span><span class="up">SYNTHETIC · SEEDED</span>
+<a class="skip" href="#scenarios">Skip to the guided scenarios</a>
+<div class="ticker" aria-label="Current simulated auction readout">
+<span><b>BidLab</b> floor</span><span>Fill <b id="tFill">–</b></span><span>eCPM <b id="tEcpm">–</b></span><span>Yield / 1k requests <b id="tYield">–</b></span><span>Revenue <b id="tRev">–</b></span><span class="down">Bids timed out <b id="tOut">–</b></span><span class="up">Synthetic data · seeded</span>
 </div>
 <div class="wrap">
-<section class="hero">
-<div>
-<p class="kicker">OpenRTB auction simulator · prototype</p>
-<h1>The auction floor, slowed down.</h1>
-<p class="lede">Every ad impression is auctioned in milliseconds. BidLab lets you move the two levers publishers actually argue about — the <b>floor price</b> and the <b>timeout</b> — and watch fill, price, and revenue trade against each other.</p>
-<a class="cta" href="#floor">Run the auction ↓</a>
-<div class="why">
-<div><h2>Why it exists</h2><p>I worked on programmatic ad delivery at Silverpush/Vidgyor. Auction trade-offs are hard to show in an interview; this makes them manipulable. All partners and bids are fictional.</p></div>
-<div><h2>How it works</h2><p>1. Pick a preset (CTV, in-stream, display). 2. Drag floor and timeout. 3. Read the takeaway, then inspect the OpenRTB payload your settings produce.</p></div>
-<div><h2>What it is not</h2><p>Not a real exchange, SSP, or demand source. No real bidding happens; randomness is seeded so every visitor sees the same auction.</p></div>
-</div>
-</div>
+
+<header class="hero">
+  <div>
+    <p class="badge">OpenRTB auction simulator · prototype · synthetic data</p>
+    <h1>Who wins the ad auction — and what does the <span class="amber">publisher earn?</span></h1>
+    <p class="lede">Every time an ad slot loads, buyers bid for it in milliseconds and the highest bid that arrives in time wins. BidLab slows that auction down: move the <b>floor price</b> (the minimum the publisher accepts) and the <b>timeout</b> (how long buyers get to respond), and watch how many slots sell, at what price, and what the publisher actually earns.</p>
+    <p class="why"><b>Why I built it:</b> I worked on programmatic ad delivery at Silverpush and Vidgyor, where these two settings caused real arguments and real revenue swings. They are hard to explain in an interview, so I made them something you can drag. Every buyer, bid and number here is fictional and generated on this page — no real bidding happens.</p>
+    <div class="cta-row">
+      <a class="cta" href="#scenarios">Run a guided scenario</a>
+      <a class="cta ghost" href="#payloads">Inspect the bid payload</a>
+    </div>
+  </div>
+  <div class="start">
+    <h2>How it works — 60 seconds</h2>
+    <ol>
+      <li><span><b>Pick a scenario</b> below. Each one is a real argument publishers have, pre-loaded with settings.</span></li>
+      <li><span><b>Read the takeaway first</b>, then drag one lever — floor or timeout — and watch it rewrite itself.</span></li>
+      <li><span><b>Check the charts</b> to see where revenue peaks, then open the OpenRTB payload your settings produce.</span></li>
+    </ol>
+    <p class="honest"><b>Honest label:</b> this is a teaching model, not an exchange, SSP or demand source. Randomness is seeded, so every visitor runs the exact same auction and differences come from the lever you moved — not noise.</p>
+  </div>
+</header>
+
+<section id="scenarios" aria-labelledby="scenarios-h">
+  <div class="section-head"><span class="num">01</span><h2 id="scenarios-h">Pick a story to run</h2></div>
+  <p class="section-sub">Three guided scenarios, all on the same fictional CTV (connected-TV) placement. Each sets the controls for you and tells you what to notice. After that, drag anything — the takeaway keeps up.</p>
+  <div class="scenarios" role="group" aria-label="Guided auction scenarios">
+    <button type="button" class="scenario" data-scenario="baseline" aria-pressed="true">
+      <span class="tag">Scenario A · start here</span>
+      <span class="title">A healthy CTV baseline</span>
+      <span class="q">Reasonable floor, generous timeout. What does “working well” look like before you break it?</span>
+      <span class="settings">Floor $12.00 CPM · timeout 800 ms · first price</span>
+    </button>
+    <button type="button" class="scenario" data-scenario="greedy" aria-pressed="false">
+      <span class="tag">Scenario B · the floor</span>
+      <span class="title">The floor that priced itself out</span>
+      <span class="q">Double the floor to chase a higher price. Does the publisher earn more — or just sell less?</span>
+      <span class="settings">Floor $24.00 CPM · timeout 800 ms · first price</span>
+    </button>
+    <button type="button" class="scenario" data-scenario="slow" aria-pressed="false">
+      <span class="tag">Scenario C · the timeout</span>
+      <span class="title">The best bidder arrives too late</span>
+      <span class="q">Cut the timeout to 250 ms for a faster page. Who gets locked out, and what does speed cost?</span>
+      <span class="settings">Floor $8.00 CPM · timeout 250 ms · first price</span>
+    </button>
+  </div>
 </section>
 
-<section class="floor" id="floor">
-<div class="controls">
-<h2>Auction controls</h2>
-<p class="notice">Start with the CTV preset. First try: raise the floor until revenue turns down.</p>
-<label for="preset">Preset</label><select id="preset"></select>
-<label for="floorRange">Floor price · <output id="floorVal"></output></label>
-<input type="range" id="floorRange" min="0" max="30" step="0.1">
-<label for="timeoutRange">Timeout tmax · <output id="timeoutVal"></output></label>
-<input type="range" id="timeoutRange" min="100" max="1500" step="50">
-<label for="auction">Auction type</label>
-<select id="auction"><option value="first">First price (at=1)</option><option value="second">Second price (at=2)</option></select>
-<label for="imps">Impressions simulated</label>
-<select id="imps"><option>1000</option><option selected>3000</option><option>10000</option></select>
-<p class="notice">Same seed across settings, so movement is the lever you moved — not noise.</p>
-</div>
-<div class="readout">
-<div class="stats" id="stats"></div>
-<p class="takeaway" id="takeaway"></p>
-<p class="notice" id="discards"></p>
-<h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--amber)">Who wins, who arrives too late</h2>
-<p class="notice">Win share denominator: <b>filled impressions</b>. Latency p50/p95 and “avg (all attempts)” are <b>uncensored</b> — they include bids that arrived after the timeout. “Avg (in time)” excludes them, so it flatters slow partners (survivorship bias).</p>
-<div class="tablewrap"><div id="partners"></div></div>
-</div>
+<section aria-labelledby="floor-h">
+  <div class="section-head"><span class="num">02</span><h2 id="floor-h">Move one lever at a time</h2></div>
+  <p class="section-sub">The readout on the right re-runs the whole auction on every change. Read the amber takeaway first; the five numbers underneath are the evidence for it.</p>
+  <div class="floor" id="floor">
+    <div class="controls">
+      <h2>Auction controls</h2>
+      <p class="intro">Change one thing, watch the takeaway. That is the whole method.</p>
+
+      <label for="preset">Inventory preset</label>
+      <p class="help" id="preset-help">The kind of ad slot being sold. Each preset has its own fictional buyers with different bid levels and speeds.</p>
+      <select id="preset" aria-describedby="preset-help"></select>
+
+      <label for="floorRange">Floor price <output id="floorVal" for="floorRange"></output></label>
+      <p class="help" id="floor-help">The minimum CPM (price per 1,000 impressions) the publisher accepts. Bids below it are thrown away, even if nothing else bids.</p>
+      <input type="range" id="floorRange" min="0" max="30" step="0.5" aria-describedby="floor-help">
+      <div class="scale" aria-hidden="true"><span id="floorMin">$0</span><span id="floorMax">$30 CPM</span></div>
+
+      <label for="timeoutRange">Timeout (tmax) <output id="timeoutVal" for="timeoutRange"></output></label>
+      <p class="help" id="timeout-help">How long buyers get to respond, in milliseconds. A higher bid that arrives late counts for nothing — but waiting longer delays the ad.</p>
+      <input type="range" id="timeoutRange" min="100" max="1500" step="50" aria-describedby="timeout-help">
+      <div class="scale" aria-hidden="true"><span>100 ms · fast, strict</span><span>1,500 ms · slow, lenient</span></div>
+
+      <label for="auction">Auction type</label>
+      <p class="help" id="auction-help">First price: the winner pays its own bid. Second price: the winner pays just above the runner-up (or the floor).</p>
+      <select id="auction" aria-describedby="auction-help">
+        <option value="first">First price (OpenRTB at=1)</option>
+        <option value="second">Second price (OpenRTB at=2)</option>
+      </select>
+
+      <label for="imps">Impressions simulated</label>
+      <p class="help" id="imps-help">How many ad slots to auction in each run. More slots, smoother numbers, same story.</p>
+      <select id="imps" aria-describedby="imps-help"><option>1000</option><option selected>3000</option><option>10000</option></select>
+
+      <p class="seed-note">Same random seed on every run, so when a number moves, the lever you moved caused it.</p>
+    </div>
+
+    <div class="readout">
+      <div class="takeaway" aria-live="polite">
+        <span class="k">Takeaway — read this first</span>
+        <p id="takeaway"></p>
+      </div>
+      <div class="notice-box">
+        <span class="k">What to notice</span>
+        <p id="notice"></p>
+      </div>
+      <div class="stats" id="stats"></div>
+      <p class="discards" id="discards"></p>
+    </div>
+  </div>
 </section>
 
-<section class="charts">
-<div class="panel"><h2>Floor sweep</h2><p class="notice">Fill rate (left axis, %) against revenue (right axis, $) as the floor rises. Revenue has an interior optimum — the annotated peak is the argument.</p><canvas id="floorChart" width="640" height="360" role="img" aria-label="Floor sweep chart: fill rate and revenue against floor price. Data table below."></canvas><details><summary>Floor sweep data table</summary><div class="inner tablewrap" id="floorTable"></div></details></div>
-<div class="panel"><h2>Timeout sweep</h2><p class="notice">Longer timeouts admit slow, high bidders — and cost the viewer waiting time. Watch where revenue (left axis, $) flattens.</p><canvas id="timeoutChart" width="640" height="360" role="img" aria-label="Timeout sweep chart: revenue against timeout. Data table below."></canvas><details><summary>Timeout sweep data table</summary><div class="inner tablewrap" id="timeoutTable"></div></details></div>
+<section class="panel" aria-labelledby="partners-h">
+  <h2 id="partners-h">Who wins, who arrives too late</h2>
+  <p class="explain">Four fictional buyers. <b>Win share</b> is out of filled impressions (slots that sold), not all requests. Latency <b>p50 / p95</b> and “avg (all attempts)” include bids that arrived after the timeout, so they describe the buyer honestly; “avg (in time only)” excludes late bids and flatters slow buyers — a survivorship-bias trap worth spotting in real reporting too.</p>
+  <div class="tablewrap" tabindex="0" aria-label="Partner wins and latency table, scrollable"><div id="partners"></div></div>
 </section>
 
-<details>
-<summary>Inspect the OpenRTB payloads your settings produce</summary>
-<div class="inner">
-<p class="notice">Generated from current settings. Illustrative OpenRTB 2.x structure, synthetic values.</p>
-<h3>Bid request</h3><pre id="req"></pre>
-<h3>Bid response</h3><pre id="res"></pre>
-<h3>Field guide</h3><div class="tablewrap"><div id="fields"></div></div>
-</div>
+<section aria-labelledby="charts-h">
+  <div class="section-head"><span class="num">03</span><h2 id="charts-h">Where the money peaks</h2></div>
+  <p class="section-sub">Each chart re-runs the auction across a range of one lever, holding everything else at your current settings (2,000 impressions per point, same seed). The tables under each chart carry the exact numbers.</p>
+  <div class="charts">
+    <div class="panel">
+      <h2>Floor sweep — price vs. fill</h2>
+      <p class="explain">As the floor rises, fewer slots sell but each sale pays more. Revenue therefore peaks somewhere in the middle — the dashed line marks that peak for your current settings.</p>
+      <ul class="legend">
+        <li><span class="swatch" style="background:#35c4e8"></span>Fill rate, % of slots sold (left axis)</li>
+        <li><span class="swatch" style="background:#ff7a6e"></span>Revenue, $ per run (right axis)</li>
+        <li><span class="swatch" style="background:#ffb000"></span>Revenue peak</li>
+      </ul>
+      <canvas id="floorChart" role="img" aria-label="Floor sweep chart. Full data in the table below."></canvas>
+      <p class="axis-note"><b>Horizontal axis:</b> floor price, $ CPM. <b>Left axis:</b> fill rate (%). <b>Right axis:</b> revenue ($).</p>
+      <details><summary>Floor sweep data table</summary><div class="inner"><div class="tablewrap" tabindex="0" aria-label="Floor sweep data, scrollable"><div id="floorTable"></div></div></div></details>
+    </div>
+    <div class="panel">
+      <h2>Timeout sweep — patience vs. revenue</h2>
+      <p class="explain">A longer timeout lets slow, high bidders in, so revenue climbs — then flattens once everyone who matters has arrived. Past the flat part, waiting only delays the viewer’s ad.</p>
+      <ul class="legend">
+        <li><span class="swatch" style="background:#2ee66b"></span>Revenue, $ per run (left axis)</li>
+      </ul>
+      <canvas id="timeoutChart" role="img" aria-label="Timeout sweep chart. Full data in the table below."></canvas>
+      <p class="axis-note"><b>Horizontal axis:</b> timeout, milliseconds. <b>Left axis:</b> revenue ($).</p>
+      <details><summary>Timeout sweep data table</summary><div class="inner"><div class="tablewrap" tabindex="0" aria-label="Timeout sweep data, scrollable"><div id="timeoutTable"></div></div></div></details>
+    </div>
+  </div>
+</section>
+
+<details id="payloads">
+  <summary>Inspect the OpenRTB payloads your settings produce</summary>
+  <div class="inner">
+    <p>Generated live from the controls above — change the floor or timeout and watch <b>bidfloor</b> and <b>tmax</b> change here. Illustrative OpenRTB 2.x structure, synthetic values throughout.</p>
+    <h3>Bid request — publisher to buyers</h3><pre id="req" tabindex="0"></pre>
+    <h3>Bid response — winning buyer back</h3><pre id="res" tabindex="0"></pre>
+    <h3>Field guide</h3>
+    <div class="tablewrap" tabindex="0" aria-label="OpenRTB field guide, scrollable"><div id="fields"></div></div>
+  </div>
 </details>
 
 <details>
-<summary>Model scope &amp; limits — what this simulator leaves out</summary>
-<div class="inner"><p>Bid and latency are independent normal draws per partner; in reality they correlate with campaign, pacing, budget, frequency caps, viewability, fraud/IVT filtering and user consent. There is no deal/private-marketplace logic, no header-bidding wrapper behaviour, no supply-path optimisation, and no TCF/GPP consent strings, schain, or ads.txt enforcement in the payload. Second price here is the textbook max(floor, second bid) — most real inventory now clears first-price. Treat every number as a teaching model of the trade-off shape, not a forecast for any real placement.</p></div>
+  <summary>Model scope &amp; limits — what this simulator leaves out</summary>
+  <div class="inner">
+    <p>Each buyer’s bid and latency are independent bell-curve draws. In reality they move with campaign budgets, pacing, frequency caps, viewability, fraud/IVT filtering and user consent — none of which are modelled. There is no private-marketplace deal logic, no header-bidding wrapper behaviour, no supply-path optimisation, and no TCF/GPP consent strings, schain or ads.txt enforcement in the payload.</p>
+    <p>Second price here is the textbook max(floor, second bid); most real inventory now clears first-price. Treat every number as a teaching model of the trade-off’s shape, not a forecast for any real placement.</p>
+  </div>
 </details>
 
 <details>
-<summary>Standards in one minute: VAST, ads.txt, OMID</summary>
-<div class="inner">
-<p><b>VAST / VMAP</b> — how a video player requests and plays ads, and where ad breaks sit. <b>ads.txt / sellers.json</b> — the publisher's public list of authorised sellers; buyers check inventory is legitimate. <b>OMID</b> — the Open Measurement interface for viewability verification in app and CTV. <b>OpenRTB</b> — the bid request/response protocol simulated above.</p>
-</div>
+  <summary>Standards in one minute: VAST, ads.txt, OMID</summary>
+  <div class="inner">
+    <p><b>VAST / VMAP</b> — how a video player requests and plays ads, and where ad breaks sit. <b>ads.txt / sellers.json</b> — the publisher’s public list of authorised sellers; buyers check the inventory is legitimate. <b>OMID</b> — the Open Measurement interface for viewability verification in apps and CTV. <b>OpenRTB</b> — the bid request/response protocol simulated above. <b>Header bidding</b> — running several demand sources against each other in parallel before the ad server decides, instead of asking them one at a time.</p>
+  </div>
 </details>
 
-<footer>Built by Aryan Vani. Auction logic is unit-tested (8 tests: seeding, floor/timeout monotonicity, second-price bound, payload sync, validation, yield-per-1k-requests, uncensored latency/win-rate denominators) and shared between this page and the tests. <a href="https://github.com/aaryanvani-PM/bidlab">Source on GitHub</a>.</footer>
+<footer>Built by Aryan Vani as a portfolio prototype. The auction logic is unit-tested (8 tests: seeding, floor/timeout monotonicity, second-price bound, payload sync, validation, yield per 1k requests, uncensored latency and win-rate denominators) and the same <b>logic.js</b> powers this page and the tests. All partners and figures are synthetic. <a href="https://github.com/aaryanvani-PM/bidlab">Source on GitHub</a>.</footer>
 </div>
+
 <script src="logic.js"></script>
 <script>
 const B=window.BidLab,$=id=>document.getElementById(id);
 for(const [k,p] of Object.entries(B.PRESETS))$("preset").insertAdjacentHTML("beforeend",`<option value="${k}">${p.label}</option>`);
-function applyPreset(){const p=B.PRESETS[$("preset").value];$("floorRange").value=p.floor;$("timeoutRange").value=p.timeoutMs;$("auction").value=p.auctionType;run();}
-function settings(){const p=B.PRESETS[$("preset").value];return{impressions:+$("imps").value,floor:+$("floorRange").value,timeoutMs:+$("timeoutRange").value,auctionType:$("auction").value,partners:p.partners,seed:1234};}
-function lineChart(cv,series,optimumIdx){const c=$(cv),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
- const L=52,R=series.length>1?56:16,T=44,B=38,W=c.width-L-R,H=c.height-T-B;
- const scales=series.map(s=>{let mn=Math.min(...s.ys),mx=Math.max(...s.ys);const pad=(mx-mn)*0.12||1;return{mn:mn-pad,mx:mx+pad};});
- x.font="12px 'JetBrains Mono',monospace";
- for(let i=0;i<=4;i++){const y=T+H*i/4;x.strokeStyle="#26313d";x.lineWidth=1;x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();
-  const lv=scales[0].mx-(scales[0].mx-scales[0].mn)*i/4;x.fillStyle=series[0].color;x.textAlign="right";x.fillText(lv.toFixed(series[0].dec??0),L-6,y+4);
-  if(series[1]){const rv=scales[1].mx-(scales[1].mx-scales[1].mn)*i/4;x.fillStyle=series[1].color;x.textAlign="left";x.fillText(rv.toFixed(series[1].dec??0),L+W+6,y+4);}}
- const px=(s,i)=>L+W*i/(s.ys.length-1), py=(s,si,i)=>T+H*(1-(s.ys[i]-scales[si].mn)/(scales[si].mx-scales[si].mn));
- series.forEach((s,si)=>{x.strokeStyle=s.color;x.lineWidth=3;x.beginPath();
-  s.ys.forEach((y,i)=>{i?x.lineTo(px(s,i),py(s,si,i)):x.moveTo(px(s,i),py(s,si,i));});x.stroke();
-  s.ys.forEach((y,i)=>{x.fillStyle=s.color;x.beginPath();x.arc(px(s,i),py(s,si,i),3,0,7);x.fill();});
-  x.fillStyle=s.color;x.textAlign="left";x.font="700 13px 'JetBrains Mono',monospace";x.fillText(s.label,L,18+si*17);x.font="12px 'JetBrains Mono',monospace";});
- if(optimumIdx!=null&&series[1]){const s=series[1],ox=px(s,optimumIdx),oy=py(s,1,optimumIdx);
-  x.strokeStyle="#ffb000";x.setLineDash([5,4]);x.beginPath();x.moveTo(ox,T);x.lineTo(ox,T+H);x.stroke();x.setLineDash([]);
-  x.fillStyle="#ffb000";x.beginPath();x.arc(ox,oy,6,0,7);x.fill();
-  x.textAlign=ox>c.width-190?"right":"left";x.font="700 12px 'JetBrains Mono',monospace";
-  x.fillText("revenue optimum "+s.xs[optimumIdx],ox+(ox>c.width-190?-10:10),Math.max(T+12,oy-12));}
- x.fillStyle="#8b98a5";x.textAlign="center";
- series[0].xs.forEach((v,i)=>{if(i%2===0||series[0].xs.length<=6)x.fillText(v,px(series[0],i),c.height-14);});}
-function dataTable(caption,heads,rows){return `<table><caption>${caption}</caption><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;}
-function run(){const s=settings();$("floorVal").textContent="$"+s.floor.toFixed(2)+" CPM";$("timeoutVal").textContent=s.timeoutMs+" ms";
- const r=B.simulate(s);
- $("tFill").textContent=(r.fillRate*100).toFixed(1)+"%";$("tEcpm").textContent="$"+r.ecpmUsd;$("tYield").textContent="$"+r.yieldPer1kRequestsUsd;$("tRev").textContent="$"+r.revenueUsd;$("tOut").textContent=r.timedOutBids.toLocaleString();
- $("stats").innerHTML=[["Fill rate",(r.fillRate*100).toFixed(1)+"%"],["eCPM (per filled)","$"+r.ecpmUsd],["Yield / 1k requests","$"+r.yieldPer1kRequestsUsd],["Revenue","$"+r.revenueUsd],["Filled",r.filled.toLocaleString()+" / "+r.impressions.toLocaleString()]]
-  .map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
- const maxFloor=Math.max(4,s.floor*2.2),floors=Array.from({length:9},(_,i)=>+(maxFloor*i/8).toFixed(2));
- const fs=B.floorSweep({...s,impressions:2000},floors);
- const best=fs.reduce((a,b)=>b.revenueUsd>a.revenueUsd?b:a);
- $("takeaway").textContent=r.fillRate<0.5
-  ?`Only ${(r.fillRate*100).toFixed(0)}% of impressions filled. At a $${s.floor.toFixed(2)} floor, price discipline is costing more in empty slots than it buys — the sweep peaks near $${best.floor}.`
-  :s.floor<best.floor*0.6
-  ?`Fill is healthy at ${(r.fillRate*100).toFixed(0)}%, but the floor is below the revenue peak near $${best.floor}. There is price left on the table.`
-  :`Near the efficient frontier: ${(r.fillRate*100).toFixed(0)}% fill at $${r.ecpmUsd} eCPM, close to the sweep peak near a $${best.floor} floor. Now try shortening the timeout.`;
- $("discards").textContent=`Discarded bids: ${r.timedOutBids.toLocaleString()} arrived after ${s.timeoutMs} ms, ${r.belowFloorBids.toLocaleString()} bid below the floor. Late high bids are the timeout argument in one number.`;
- $("partners").innerHTML=dataTable("Partner wins and latency. Win share denominator is filled impressions; p50/p95 include timed-out attempts.",
-  ["Partner (synthetic)","Wins","Win share of filled","Avg latency (in time only)","Avg latency (all attempts)","p50 (all)","p95 (all)","Timed out"],
-  r.partners.map(p=>[p.name,p.wins,(p.winRateOfFilled*100).toFixed(1)+"%",p.avgLatencyMs+" ms",p.avgLatencyAllMs+" ms",p.latencyP50Ms+" ms",p.latencyP95Ms+" ms",p.timedOut.toLocaleString()]));
- const bestIdx=fs.indexOf(best);
- lineChart("floorChart",[{label:"Fill rate % (left)",color:"#35c4e8",dec:0,xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.fillRate*100)},
-  {label:"Revenue $ (right)",color:"#ff4d3d",dec:1,xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.revenueUsd)}],bestIdx);
- $("floorChart").setAttribute("aria-label",`Floor sweep: revenue peaks at a $${best.floor} floor with $${best.revenueUsd} revenue and ${(best.fillRate*100).toFixed(1)}% fill. Full data in the table below.`);
- $("floorTable").innerHTML=dataTable("Floor sweep data (2,000 impressions per point, seeded)",["Floor","Fill rate","eCPM (per filled)","Yield / 1k requests","Revenue"],
-  fs.map(d=>["$"+d.floor,(d.fillRate*100).toFixed(1)+"%","$"+d.ecpmUsd,"$"+d.yieldPer1kRequestsUsd,"$"+d.revenueUsd]));
- const timeouts=[150,300,500,800,1100,1500],ts=B.timeoutSweep({...s,impressions:2000},timeouts);
- lineChart("timeoutChart",[{label:"Revenue $ (left)",color:"#2ee66b",dec:1,xs:timeouts.map(t=>t+"ms"),ys:ts.map(d=>d.revenueUsd)}]);
- $("timeoutChart").setAttribute("aria-label",`Timeout sweep: revenue rises from $${ts[0].revenueUsd} at 150 ms to $${ts[ts.length-1].revenueUsd} at 1500 ms. Full data in the table below.`);
- $("timeoutTable").innerHTML=dataTable("Timeout sweep data (2,000 impressions per point, seeded)",["Timeout","Fill rate","Yield / 1k requests","Revenue"],
-  ts.map(d=>[d.timeoutMs+" ms",(d.fillRate*100).toFixed(1)+"%","$"+d.yieldPer1kRequestsUsd,"$"+d.revenueUsd]));
- const pay=B.samplePayloads({floor:s.floor,timeoutMs:s.timeoutMs,auctionType:s.auctionType,presetKey:$("preset").value});
- $("req").textContent=JSON.stringify(pay.request,null,2);$("res").textContent=JSON.stringify(pay.response,null,2);}
+
+/* Slider range that matches the money scale of each preset, so display
+   floors around $0.40 are as draggable as CTV floors around $12. */
+const FLOOR_SCALE={ctv:{max:30,step:0.5},instream:{max:20,step:0.25},display:{max:3,step:0.05}};
+
+const SCENARIOS={
+  baseline:{preset:"ctv",floor:12,timeoutMs:800,auctionType:"first",
+    notice:"Almost every slot sells, and yield per 1k requests is close to eCPM — that gap between the two is the empty slots. Now try Scenario B: same placement, double the floor."},
+  greedy:{preset:"ctv",floor:24,timeoutMs:800,auctionType:"first",
+    notice:"eCPM went UP and revenue went DOWN. The price per sale looks great in a report; the slots that stopped selling are invisible in it. Yield per 1k requests is the number that cannot hide them. Drag the floor down slowly and find where revenue turns back up."},
+  slow:{preset:"ctv",floor:8,timeoutMs:250,auctionType:"first",
+    notice:"The highest-paying buyer is also the slowest, and at 250 ms most of its bids are discarded unread — check the “timed out” column in the partner table. Drag the timeout up and watch revenue climb, then flatten: that flat part is where waiting stops paying."}
+};
+let activeScenario="baseline";
+
+function setFloorScale(presetKey){
+  const s=FLOOR_SCALE[presetKey]||FLOOR_SCALE.ctv, r=$("floorRange");
+  r.max=s.max; r.step=s.step;
+  $("floorMin").textContent="$0";
+  $("floorMax").textContent="$"+s.max+" CPM";
+}
+function applyPreset(){
+  const p=B.PRESETS[$("preset").value];
+  setFloorScale($("preset").value);
+  $("floorRange").value=p.floor; $("timeoutRange").value=p.timeoutMs; $("auction").value=p.auctionType;
+  run();
+}
+function applyScenario(key){
+  const sc=SCENARIOS[key]; activeScenario=key;
+  document.querySelectorAll(".scenario").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.scenario===key)));
+  $("preset").value=sc.preset; setFloorScale(sc.preset);
+  $("floorRange").value=sc.floor; $("timeoutRange").value=sc.timeoutMs; $("auction").value=sc.auctionType;
+  run();
+}
+function settings(){
+  const p=B.PRESETS[$("preset").value];
+  return{impressions:+$("imps").value,floor:+$("floorRange").value,timeoutMs:+$("timeoutRange").value,
+         auctionType:$("auction").value,partners:p.partners,seed:1234};
+}
+
+/* Charts are drawn at the canvas's real pixel width so labels stay legible
+   on a phone instead of shrinking a fixed 640px drawing. */
+let chartJobs=[];
+function lineChart(id,series,optimumIdx,xTitle){
+  chartJobs.push(()=>drawChart(id,series,optimumIdx,xTitle));
+  drawChart(id,series,optimumIdx,xTitle);
+}
+function drawChart(id,series,optimumIdx,xTitle){
+  const c=$(id), W0=c.clientWidth||640, H0=c.clientHeight||290;
+  c.width=W0; c.height=H0;
+  const x=c.getContext("2d");
+  const L=58,R=series.length>1?58:18,T=22,Bo=52,W=W0-L-R,H=H0-T-Bo;
+  const scales=series.map(s=>{let mn=Math.min(...s.ys),mx=Math.max(...s.ys);const pad=(mx-mn)*0.12||1;return{mn:mn-pad,mx:mx+pad};});
+  x.font="13px 'JetBrains Mono',monospace";
+  for(let i=0;i<=4;i++){
+    const y=T+H*i/4;
+    x.strokeStyle="#2b3846";x.lineWidth=1;x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();
+    const lv=scales[0].mx-(scales[0].mx-scales[0].mn)*i/4;
+    x.fillStyle=series[0].color;x.textAlign="right";x.fillText(lv.toFixed(series[0].dec??0)+series[0].unit,L-7,y+4);
+    if(series[1]){
+      const rv=scales[1].mx-(scales[1].mx-scales[1].mn)*i/4;
+      x.fillStyle=series[1].color;x.textAlign="left";x.fillText(rv.toFixed(series[1].dec??0)+series[1].unit,L+W+7,y+4);
+    }
+  }
+  const px=(s,i)=>L+W*i/(s.ys.length-1);
+  const py=(s,si,i)=>T+H*(1-(s.ys[i]-scales[si].mn)/(scales[si].mx-scales[si].mn));
+  series.forEach((s,si)=>{
+    x.strokeStyle=s.color;x.lineWidth=3;x.lineJoin="round";x.beginPath();
+    s.ys.forEach((y,i)=>{i?x.lineTo(px(s,i),py(s,si,i)):x.moveTo(px(s,i),py(s,si,i));});x.stroke();
+    s.ys.forEach((y,i)=>{x.fillStyle=s.color;x.beginPath();x.arc(px(s,i),py(s,si,i),3.5,0,7);x.fill();});
+  });
+  if(optimumIdx!=null&&series[1]){
+    const s=series[1],ox=px(s,optimumIdx),oy=py(s,1,optimumIdx);
+    x.strokeStyle="#ffb000";x.lineWidth=2;x.setLineDash([6,4]);
+    x.beginPath();x.moveTo(ox,T);x.lineTo(ox,T+H);x.stroke();x.setLineDash([]);
+    x.fillStyle="#ffb000";x.beginPath();x.arc(ox,oy,6,0,7);x.fill();
+    x.font="700 13px 'JetBrains Mono',monospace";
+    const label="peak at "+s.xs[optimumIdx];
+    x.textAlign=ox>W0-170?"right":"left";
+    x.fillText(label,ox+(ox>W0-170?-10:10),Math.max(T+14,oy-14));
+    x.font="13px 'JetBrains Mono',monospace";
+  }
+  x.fillStyle="#a8b6c2";x.textAlign="center";
+  const every=W0<430?2:1;
+  series[0].xs.forEach((v,i)=>{if(i%every===0||i===series[0].xs.length-1)x.fillText(v,px(series[0],i),H0-30);});
+  x.fillStyle="#d3dde6";x.font="600 13px 'JetBrains Mono',monospace";
+  x.fillText(xTitle,L+W/2,H0-8);
+}
+let resizeTimer;
+window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>chartJobs.forEach(f=>f()),150);});
+
+function dataTable(caption,heads,rows){
+  return `<table><caption>${caption}</caption><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function run(){
+  const s=settings();
+  $("floorVal").textContent="$"+s.floor.toFixed(2)+" CPM";
+  $("timeoutVal").textContent=s.timeoutMs+" ms";
+  const r=B.simulate(s);
+  $("tFill").textContent=(r.fillRate*100).toFixed(1)+"%";
+  $("tEcpm").textContent="$"+r.ecpmUsd;
+  $("tYield").textContent="$"+r.yieldPer1kRequestsUsd;
+  $("tRev").textContent="$"+r.revenueUsd;
+  $("tOut").textContent=r.timedOutBids.toLocaleString();
+
+  $("stats").innerHTML=[
+    ["Fill rate",(r.fillRate*100).toFixed(1)+"%","of ad slots that actually sold"],
+    ["eCPM","$"+r.ecpmUsd,"per 1,000 filled slots only"],
+    ["Yield / 1k requests","$"+r.yieldPer1kRequestsUsd,"per 1,000 requests, sold or not"],
+    ["Revenue","$"+r.revenueUsd,"total earned in this run"],
+    ["Slots filled",r.filled.toLocaleString()+" / "+r.impressions.toLocaleString(),"sold out of requested"]
+  ].map(([k,v,sub])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`).join("");
+
+  const maxFloor=Math.max(4,s.floor*2.2);
+  const floors=Array.from({length:9},(_,i)=>+(maxFloor*i/8).toFixed(2));
+  const fs=B.floorSweep({...s,impressions:2000},floors);
+  const best=fs.reduce((a,b)=>b.revenueUsd>a.revenueUsd?b:a);
+  const fillPct=(r.fillRate*100).toFixed(0);
+
+  let takeaway;
+  if(r.fillRate<0.5){
+    takeaway=`Only ${fillPct}% of slots sold. At a $${s.floor.toFixed(2)} floor the price per sale ($${r.ecpmUsd} eCPM) looks strong, but empty slots earn nothing — revenue peaks near a $${best.floor} floor instead. Price discipline is costing more than it buys.`;
+  }else if(s.timeoutMs<=300&&r.timedOutBids>r.filled){
+    takeaway=`Speed is the expensive choice here: ${r.timedOutBids.toLocaleString()} bids arrived after the ${s.timeoutMs} ms deadline and were discarded, however high they were. Fill is ${fillPct}% — drag the timeout up and watch who comes back.`;
+  }else if(s.floor<best.floor*0.6){
+    takeaway=`Fill is healthy at ${fillPct}%, but the $${s.floor.toFixed(2)} floor sits well below the revenue peak near $${best.floor}. Slots are selling cheaper than they need to — there is price left on the table.`;
+  }else{
+    takeaway=`Close to the efficient frontier: ${fillPct}% fill at $${r.ecpmUsd} eCPM, near the sweep’s revenue peak at a $${best.floor} floor. The remaining lever is patience — try shortening the timeout and see what the wait was buying.`;
+  }
+  $("takeaway").textContent=takeaway;
+  $("notice").textContent=activeScenario
+    ?SCENARIOS[activeScenario].notice
+    :"You are off-script now, which is the point. Move one lever at a time and compare yield per 1k requests — it is the one number that counts empty slots as well as sold ones.";
+
+  $("discards").innerHTML=`Discarded bids this run: <b>${r.timedOutBids.toLocaleString()} arrived after ${s.timeoutMs} ms</b> and ${r.belowFloorBids.toLocaleString()} bid below the $${s.floor.toFixed(2)} floor. Late high bids are the timeout argument in a single number.`;
+
+  $("partners").innerHTML=dataTable(
+    "Partner wins and latency. Win share denominator is filled impressions; p50/p95 include timed-out attempts.",
+    ["Partner (synthetic)","Wins","Win share of filled","Avg latency, in time only","Avg latency, all attempts","p50 latency, all","p95 latency, all","Bids timed out"],
+    r.partners.map(p=>[p.name,p.wins.toLocaleString(),(p.winRateOfFilled*100).toFixed(1)+"%",
+      p.avgLatencyMs+" ms",p.avgLatencyAllMs+" ms",p.latencyP50Ms+" ms",p.latencyP95Ms+" ms",p.timedOut.toLocaleString()]));
+
+  chartJobs=[];
+  lineChart("floorChart",[
+    {color:"#35c4e8",dec:0,unit:"%",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.fillRate*100)},
+    {color:"#ff7a6e",dec:0,unit:"$",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.revenueUsd)}
+  ],fs.indexOf(best),"Floor price ($ CPM) →");
+  $("floorChart").setAttribute("aria-label",
+    `Floor sweep chart: revenue peaks at a $${best.floor} floor with $${best.revenueUsd} revenue and ${(best.fillRate*100).toFixed(1)}% fill. Full data in the table below.`);
+  $("floorTable").innerHTML=dataTable("Floor sweep data (2,000 impressions per point, seeded)",
+    ["Floor","Fill rate","eCPM (per filled)","Yield / 1k requests","Revenue"],
+    fs.map(d=>["$"+d.floor,(d.fillRate*100).toFixed(1)+"%","$"+d.ecpmUsd,"$"+d.yieldPer1kRequestsUsd,"$"+d.revenueUsd]));
+
+  const timeouts=[150,300,500,800,1100,1500];
+  const ts=B.timeoutSweep({...s,impressions:2000},timeouts);
+  lineChart("timeoutChart",[
+    {color:"#2ee66b",dec:0,unit:"$",xs:timeouts.map(t=>t+""),ys:ts.map(d=>d.revenueUsd)}
+  ],null,"Timeout (milliseconds) →");
+  $("timeoutChart").setAttribute("aria-label",
+    `Timeout sweep chart: revenue rises from $${ts[0].revenueUsd} at 150 ms to $${ts[ts.length-1].revenueUsd} at 1500 ms. Full data in the table below.`);
+  $("timeoutTable").innerHTML=dataTable("Timeout sweep data (2,000 impressions per point, seeded)",
+    ["Timeout","Fill rate","Yield / 1k requests","Revenue"],
+    ts.map(d=>[d.timeoutMs+" ms",(d.fillRate*100).toFixed(1)+"%","$"+d.yieldPer1kRequestsUsd,"$"+d.revenueUsd]));
+
+  const pay=B.samplePayloads({floor:s.floor,timeoutMs:s.timeoutMs,auctionType:s.auctionType,presetKey:$("preset").value});
+  $("req").textContent=JSON.stringify(pay.request,null,2);
+  $("res").textContent=JSON.stringify(pay.response,null,2);
+}
+
 $("fields").innerHTML=dataTable("OpenRTB field guide",["Field","Meaning"],B.FIELD_NOTES.map(([f,n])=>[f,n]));
-$("preset").addEventListener("change",applyPreset);
-document.querySelectorAll("input,select").forEach(el=>{if(el.id!=="preset")el.addEventListener("input",run);});
-applyPreset();
+document.querySelectorAll(".scenario").forEach(b=>b.addEventListener("click",()=>{
+  applyScenario(b.dataset.scenario);
+  $("floor").scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+}));
+$("preset").addEventListener("change",()=>{activeScenario=null;
+  document.querySelectorAll(".scenario").forEach(b=>b.setAttribute("aria-pressed","false"));applyPreset();});
+document.querySelectorAll("input,select").forEach(el=>{
+  if(el.id==="preset")return;
+  el.addEventListener("input",()=>{
+    if(activeScenario){activeScenario=null;
+      document.querySelectorAll(".scenario").forEach(b=>b.setAttribute("aria-pressed","false"));}
+    run();
+  });
+});
+applyScenario("baseline");
 </script></body></html>
