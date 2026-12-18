@@ -1,72 +1,155 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BidLab - OpenRTB Auction Simulator (Synthetic)</title>
+<title>BidLab — the auction floor, slowed down</title>
+<meta name="description" content="OpenRTB auction simulator: floor price, timeout and auction-type trade-offs with synthetic demand partners. Prototype by Aryan Vani.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;600&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
-body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
-header{padding:20px 24px;background:#1e293b}h1{margin:0;font-size:22px}.badge{background:#f59e0b;color:#111;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(350px,1fr));gap:16px;padding:16px}
-section{background:#1e293b;border-radius:12px;padding:16px}h2{font-size:16px;margin-top:0}
-label{font-size:13px;display:block;margin:10px 0 3px}select,input[type=range]{width:100%}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stat{background:#0f172a;border-radius:10px;padding:12px}
-.big{font-size:24px;font-weight:800}.muted{color:#94a3b8;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px;border-bottom:1px solid #334155;text-align:right}td:first-child,th:first-child{text-align:left}
-pre{background:#0f172a;padding:12px;border-radius:10px;overflow:auto;font-size:12px;max-height:340px}
-canvas{width:100%;height:180px;background:#0f172a;border-radius:10px}
+:root{--paper:#f4f2ec;--ink:#14161a;--muted:#5a5e66;--red:#c22f1d;--blue:#1748b5;--green:#177245;--line:#14161a;--grid:#ddd8ca}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;color:var(--ink);font-family:Archivo,sans-serif;font-size:16px;line-height:1.5}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.ticker{background:var(--ink);color:#f4f2ec;font-family:"IBM Plex Mono",monospace;font-size:13px;padding:8px 16px;display:flex;gap:28px;flex-wrap:wrap}
+.ticker b{color:#ffb02e}.ticker .down{color:#ff7a66}.ticker .up{color:#5fd68a}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+.hero{padding:40px 0 26px;border-bottom:3px solid var(--ink)}
+.kicker{font-family:"IBM Plex Mono",monospace;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--red);font-weight:600}
+h1{font-family:"Space Grotesk",sans-serif;font-size:clamp(36px,6vw,62px);line-height:1.0;margin:10px 0 14px;letter-spacing:-.01em}
+.lede{font-size:19px;max-width:42em}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:2px solid var(--ink);margin:26px 0;background:#fff}
+.why div{padding:16px;border-right:1px solid var(--ink)}.why div:last-child{border-right:0}
+.why h2{font-family:"Space Grotesk",sans-serif;font-size:17px;margin:0 0 6px}.why p{margin:0;font-size:15px}
+.cta{display:inline-block;background:var(--red);color:#fff;font-family:"Space Grotesk",sans-serif;font-weight:700;padding:13px 22px;text-decoration:none}
+.cta:hover{background:#9c2415}
+.floor{display:grid;grid-template-columns:330px 1fr;gap:0;border:2px solid var(--ink);background:#fff;margin:28px 0}
+.controls{border-right:2px solid var(--ink);padding:20px}
+.controls h2,.panel h2{font-family:"Space Grotesk",sans-serif;font-size:20px;margin:0 0 4px}
+label{display:block;font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.05em}
+label output{color:var(--red)}
+select{width:100%;padding:10px;border:2px solid var(--ink);background:#fff;font:inherit;border-radius:0}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.readout{padding:20px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border:2px solid var(--ink)}
+.stat{padding:14px;border-right:1px solid var(--ink)}.stat:last-child{border-right:0}
+.stat .k{font-family:"IBM Plex Mono",monospace;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.stat .v{font-family:"IBM Plex Mono",monospace;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.takeaway{border-left:6px solid var(--red);background:#fdf0ec;padding:14px 16px;margin:18px 0;font-size:17px}
+.notice{font-size:15px;color:var(--muted)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:28px 0}
+.panel{background:#fff;border:2px solid var(--ink);padding:20px}
+canvas{width:100%;height:210px}
+table{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:13.5px}
+th,td{padding:7px 8px;border-bottom:1px solid #d8d2c2;text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;font-family:Archivo,sans-serif}
+.tablewrap{overflow-x:auto}
+pre{background:var(--ink);color:#d7e8c8;padding:16px;overflow:auto;font-family:"IBM Plex Mono",monospace;font-size:12.5px;max-height:360px;line-height:1.45}
+details{border:2px solid var(--ink);background:#fff;margin:18px 0}summary{font-family:"Space Grotesk",sans-serif;font-weight:700;padding:16px;cursor:pointer;min-height:44px}
+details .inner{padding:0 20px 20px}
+footer{padding:26px 0 44px;border-top:3px solid var(--ink);color:var(--muted);font-size:15px}
+a{color:var(--blue)}
+@media(max-width:860px){.why,.charts{grid-template-columns:1fr}.why div{border-right:0;border-bottom:1px solid var(--ink)}.floor{grid-template-columns:1fr}.controls{border-right:0;border-bottom:2px solid var(--ink)}.stats{grid-template-columns:repeat(2,1fr)}.stat{border-bottom:1px solid var(--ink)}}
 </style></head><body>
-<header><h1>BidLab <span class="badge">SYNTHETIC SIMULATOR - PROTOTYPE</span></h1>
-<p class="muted">OpenRTB auction simulator with fictional demand partners and seeded randomness. No real bidding or exchange. Move the floor and timeout to see fill vs yield trade-offs.</p></header>
-<main>
-<section><h2>Auction controls</h2>
-<label>Preset</label><select id="preset"></select>
-<label>Floor price (CPM USD): <b id="floorVal"></b></label><input type="range" id="floor" min="0" max="30" step="0.1">
-<label>Timeout tmax (ms): <b id="timeoutVal"></b></label><input type="range" id="timeout" min="100" max="1500" step="50">
-<label>Auction type</label><select id="auction"><option value="first">First price (at=1)</option><option value="second">Second price (at=2)</option></select>
-<label>Impressions simulated</label><select id="imps"><option>1000</option><option selected>3000</option><option>10000</option></select>
-<div class="stats" id="stats" style="margin-top:14px"></div>
-<p class="muted" id="discards"></p></section>
-<section><h2>Floor sweep: fill rate vs eCPM</h2><canvas id="floorChart" width="640" height="360"></canvas>
-<h2 style="margin-top:16px">Timeout sweep: revenue</h2><canvas id="timeoutChart" width="640" height="360"></canvas>
-<p class="muted">Same seed across sweep points, so movement is the setting, not noise.</p></section>
-<section><h2>Demand partners (synthetic)</h2><div id="partners"></div>
-<h2 style="margin-top:16px">Standards notes</h2>
-<p class="muted"><b>VAST/VMAP</b> - video ad serving templates: how a player requests and plays video ads, and ad breaks.<br>
-<b>ads.txt / sellers.json</b> - publisher-declared authorised sellers; buyers verify inventory is legitimate.<br>
-<b>OMID</b> - Open Measurement SDK interface for viewability and verification in app/CTV environments.<br>
-<b>OpenRTB</b> - the bid request/response protocol simulated here (2.x structure).</p></section>
-<section><h2>Sample OpenRTB payloads</h2><p class="muted">Generated from current settings. Illustrative, synthetic.</p>
-<h3>Bid request</h3><pre id="req"></pre><h3>Bid response</h3><pre id="res"></pre>
-<h3>Field guide</h3><div id="fields"></div></section>
-</main>
+<div class="ticker" aria-label="Live simulated auction readout">
+<span>BIDLAB FLOOR</span><span>FILL <b id="tFill">–</b></span><span>eCPM <b id="tEcpm">–</b></span><span>REVENUE <b id="tRev">–</b></span><span class="down">TIMED OUT <b id="tOut">–</b></span><span class="up">SYNTHETIC · SEEDED</span>
+</div>
+<div class="wrap">
+<section class="hero">
+<p class="kicker">OpenRTB auction simulator · prototype</p>
+<h1>The auction floor, slowed down.</h1>
+<p class="lede">Every ad impression is auctioned in milliseconds. BidLab lets you move the two levers publishers actually argue about — the <b>floor price</b> and the <b>timeout</b> — and watch fill, price, and revenue trade against each other.</p>
+<div class="why">
+<div><h2>Why it exists</h2><p>I worked on programmatic ad delivery at Silverpush/Vidgyor. Auction trade-offs are hard to show in an interview; this makes them manipulable. All partners and bids are fictional.</p></div>
+<div><h2>How it works</h2><p>1. Pick a preset (CTV, in-stream, display). 2. Drag floor and timeout. 3. Read the takeaway, then inspect the OpenRTB payload your settings produce.</p></div>
+<div><h2>What it is not</h2><p>Not a real exchange, SSP, or demand source. No real bidding happens; randomness is seeded so every visitor sees the same auction.</p></div>
+</div>
+<a class="cta" href="#floor">Run the auction ↓</a>
+</section>
+
+<section class="floor" id="floor">
+<div class="controls">
+<h2>Auction controls</h2>
+<p class="notice">Start with the CTV preset. First try: raise the floor until revenue turns down.</p>
+<label for="preset">Preset</label><select id="preset"></select>
+<label for="floorRange">Floor price · <output id="floorVal"></output></label>
+<input type="range" id="floorRange" min="0" max="30" step="0.1">
+<label for="timeoutRange">Timeout tmax · <output id="timeoutVal"></output></label>
+<input type="range" id="timeoutRange" min="100" max="1500" step="50">
+<label for="auction">Auction type</label>
+<select id="auction"><option value="first">First price (at=1)</option><option value="second">Second price (at=2)</option></select>
+<label for="imps">Impressions simulated</label>
+<select id="imps"><option>1000</option><option selected>3000</option><option>10000</option></select>
+<p class="notice">Same seed across settings, so movement is the lever you moved — not noise.</p>
+</div>
+<div class="readout" aria-live="polite">
+<div class="stats" id="stats"></div>
+<p class="takeaway" id="takeaway"></p>
+<p class="notice" id="discards"></p>
+<h2 style="font-family:'Space Grotesk',sans-serif">Who wins, who arrives too late</h2>
+<div class="tablewrap"><div id="partners"></div></div>
+</div>
+</section>
+
+<section class="charts">
+<div class="panel"><h2>Floor sweep</h2><p class="notice">Fill rate against revenue as the floor rises. Revenue has an interior optimum — the peak is the argument.</p><canvas id="floorChart" width="640" height="360"></canvas></div>
+<div class="panel"><h2>Timeout sweep</h2><p class="notice">Longer timeouts admit slow, high bidders — and cost the viewer waiting time. Watch where revenue flattens.</p><canvas id="timeoutChart" width="640" height="360"></canvas></div>
+</section>
+
+<details>
+<summary>Inspect the OpenRTB payloads your settings produce</summary>
+<div class="inner">
+<p class="notice">Generated from current settings. Illustrative OpenRTB 2.x structure, synthetic values.</p>
+<h3>Bid request</h3><pre id="req"></pre>
+<h3>Bid response</h3><pre id="res"></pre>
+<h3>Field guide</h3><div class="tablewrap"><div id="fields"></div></div>
+</div>
+</details>
+
+<details>
+<summary>Standards in one minute: VAST, ads.txt, OMID</summary>
+<div class="inner">
+<p><b>VAST / VMAP</b> — how a video player requests and plays ads, and where ad breaks sit. <b>ads.txt / sellers.json</b> — the publisher's public list of authorised sellers; buyers check inventory is legitimate. <b>OMID</b> — the Open Measurement interface for viewability verification in app and CTV. <b>OpenRTB</b> — the bid request/response protocol simulated above.</p>
+</div>
+</details>
+
+<footer>Built by Aryan Vani. Auction logic is unit-tested (6 tests: seeding, floor/timeout monotonicity, second-price bound, payload sync, validation) and shared between this page and the tests. <a href="https://github.com/aaryanvani-PM/bidlab">Source on GitHub</a>.</footer>
+</div>
 <script src="logic.js"></script>
 <script>
 const B=window.BidLab,$=id=>document.getElementById(id);
 for(const [k,p] of Object.entries(B.PRESETS))$("preset").insertAdjacentHTML("beforeend",`<option value="${k}">${p.label}</option>`);
-function applyPreset(){const p=B.PRESETS[$("preset").value];$("floor").value=p.floor;$("timeout").value=p.timeoutMs;$("auction").value=p.auctionType;run();}
-function settings(){const p=B.PRESETS[$("preset").value];return{impressions:+$("imps").value,floor:+$("floor").value,timeoutMs:+$("timeout").value,auctionType:$("auction").value,partners:p.partners,seed:1234};}
+function applyPreset(){const p=B.PRESETS[$("preset").value];$("floorRange").value=p.floor;$("timeoutRange").value=p.timeoutMs;$("auction").value=p.auctionType;run();}
+function settings(){const p=B.PRESETS[$("preset").value];return{impressions:+$("imps").value,floor:+$("floorRange").value,timeoutMs:+$("timeoutRange").value,auctionType:$("auction").value,partners:p.partners,seed:1234};}
 function lineChart(cv,series){const c=$(cv),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
- const all=series.flatMap(s=>s.ys),min=Math.min(...all),max=Math.max(...all),pad=(max-min)*0.1||1;
- series.forEach(s=>{x.strokeStyle=s.color;x.lineWidth=3;x.beginPath();
-  s.ys.forEach((y,i)=>{const px=40+i*(c.width-70)/(s.ys.length-1),py=c.height-35-((y-min+pad)/(max-min+2*pad))*(c.height-70);
+ const all=series.flatMap(s=>s.ys),min=Math.min(...all),max=Math.max(...all),pad=(max-min)*0.12||1;
+ x.strokeStyle="#d8d2c2";x.lineWidth=1;for(let i=0;i<4;i++){const y=30+i*(c.height-70)/3;x.beginPath();x.moveTo(44,y);x.lineTo(c.width-16,y);x.stroke();}
+ series.forEach((s,si)=>{x.strokeStyle=s.color;x.lineWidth=3;x.beginPath();
+  s.ys.forEach((y,i)=>{const px=44+i*(c.width-70)/(s.ys.length-1),py=c.height-38-((y-min+pad)/(max-min+2*pad))*(c.height-76);
    i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
-  x.fillStyle=s.color;x.font="15px system-ui";x.fillText(s.label,45,22+series.indexOf(s)*19);});
- x.fillStyle="#94a3b8";x.font="13px system-ui";
- series[0].xs.forEach((v,i)=>{if(i%2===0)x.fillText(v,32+i*(c.width-70)/(series[0].xs.length-1),c.height-12);});}
-function run(){const s=settings();$("floorVal").textContent="$"+s.floor.toFixed(2);$("timeoutVal").textContent=s.timeoutMs+" ms";
+  x.fillStyle=s.color;x.font="600 14px 'IBM Plex Mono',monospace";x.fillText(s.label,48,20+si*18);});
+ x.fillStyle="#5a5e66";x.font="12px 'IBM Plex Mono',monospace";
+ series[0].xs.forEach((v,i)=>{if(i%2===0)x.fillText(v,36+i*(c.width-70)/(series[0].xs.length-1),c.height-14);});}
+function run(){const s=settings();$("floorVal").textContent="$"+s.floor.toFixed(2)+" CPM";$("timeoutVal").textContent=s.timeoutMs+" ms";
  const r=B.simulate(s);
+ $("tFill").textContent=(r.fillRate*100).toFixed(1)+"%";$("tEcpm").textContent="$"+r.ecpmUsd;$("tRev").textContent="$"+r.revenueUsd;$("tOut").textContent=r.timedOutBids.toLocaleString();
  $("stats").innerHTML=[["Fill rate",(r.fillRate*100).toFixed(1)+"%"],["eCPM","$"+r.ecpmUsd],["Revenue","$"+r.revenueUsd],["Filled",r.filled.toLocaleString()+" / "+r.impressions.toLocaleString()]]
-  .map(([k,v])=>`<div class="stat"><div class="muted">${k}</div><div class="big">${v}</div></div>`).join("");
- $("discards").textContent=`Discarded bids: ${r.timedOutBids.toLocaleString()} timed out, ${r.belowFloorBids.toLocaleString()} below floor.`;
- $("partners").innerHTML="<table><tr><th>Partner</th><th>Wins</th><th>Win rate</th><th>Avg latency</th></tr>"+
-  r.partners.map(p=>`<tr><td>${p.name}</td><td>${p.wins}</td><td>${(p.winRate*100).toFixed(1)}%</td><td>${p.avgLatencyMs} ms</td></tr>`).join("")+"</table>";
+  .map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
  const maxFloor=Math.max(4,s.floor*2.2),floors=Array.from({length:9},(_,i)=>+(maxFloor*i/8).toFixed(2));
  const fs=B.floorSweep({...s,impressions:2000},floors);
- lineChart("floorChart",[{label:"Fill rate %",color:"#38bdf8",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.fillRate*100)},
-  {label:"Revenue $",color:"#f59e0b",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.revenueUsd)}]);
+ const best=fs.reduce((a,b)=>b.revenueUsd>a.revenueUsd?b:a);
+ $("takeaway").textContent=r.fillRate<0.5
+  ?`Only ${(r.fillRate*100).toFixed(0)}% of impressions filled. At a $${s.floor.toFixed(2)} floor, price discipline is costing more in empty slots than it buys — the sweep peaks near $${best.floor}.`
+  :s.floor<best.floor*0.6
+  ?`Fill is healthy at ${(r.fillRate*100).toFixed(0)}%, but the floor is below the revenue peak near $${best.floor}. There is price left on the table.`
+  :`Near the efficient frontier: ${(r.fillRate*100).toFixed(0)}% fill at $${r.ecpmUsd} eCPM, close to the sweep peak near a $${best.floor} floor. Now try shortening the timeout.`;
+ $("discards").textContent=`Discarded bids: ${r.timedOutBids.toLocaleString()} arrived after ${s.timeoutMs} ms, ${r.belowFloorBids.toLocaleString()} bid below the floor. Late high bids are the timeout argument in one number.`;
+ $("partners").innerHTML="<table><tr><th>Partner (synthetic)</th><th>Wins</th><th>Win share</th><th>Avg latency</th></tr>"+
+  r.partners.map(p=>`<tr><td>${p.name}</td><td>${p.wins}</td><td>${(p.winRate*100).toFixed(1)}%</td><td>${p.avgLatencyMs} ms</td></tr>`).join("")+"</table>";
+ lineChart("floorChart",[{label:"Fill rate %",color:"#1748b5",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.fillRate*100)},
+  {label:"Revenue $",color:"#c22f1d",xs:floors.map(f=>"$"+f),ys:fs.map(d=>d.revenueUsd)}]);
  const timeouts=[150,300,500,800,1100,1500],ts=B.timeoutSweep({...s,impressions:2000},timeouts);
- lineChart("timeoutChart",[{label:"Revenue $",color:"#34d399",xs:timeouts.map(t=>t+"ms"),ys:ts.map(d=>d.revenueUsd)}]);
+ lineChart("timeoutChart",[{label:"Revenue $",color:"#177245",xs:timeouts.map(t=>t+"ms"),ys:ts.map(d=>d.revenueUsd)}]);
  const pay=B.samplePayloads({floor:s.floor,timeoutMs:s.timeoutMs,auctionType:s.auctionType,presetKey:$("preset").value});
  $("req").textContent=JSON.stringify(pay.request,null,2);$("res").textContent=JSON.stringify(pay.response,null,2);}
-$("fields").innerHTML="<table>"+B.FIELD_NOTES.map(([f,n])=>`<tr><td><b>${f}</b></td><td style="text-align:left">${n}</td></tr>`).join("")+"</table>";
+$("fields").innerHTML="<table>"+B.FIELD_NOTES.map(([f,n])=>`<tr><td><b>${f}</b></td><td style="text-align:left;font-family:Archivo,sans-serif">${n}</td></tr>`).join("")+"</table>";
 $("preset").addEventListener("change",applyPreset);
 document.querySelectorAll("input,select").forEach(el=>{if(el.id!=="preset")el.addEventListener("input",run);});
 applyPreset();
