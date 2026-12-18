@@ -1,5 +1,9 @@
 # BidLab - OpenRTB Auction Simulator (Prototype)
 
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://aaryanvani-pm.github.io/bidlab/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**Live demo:** https://aaryanvani-pm.github.io/bidlab/
+
 Interactive simulator of an SSP auction: configurable floor price, timeout (tmax), first/second-price, synthetic demand partners with bid/latency distributions, floor and timeout sweep charts, partner win/latency table, and annotated OpenRTB 2.x-style bid request/response payloads that stay in sync with settings. Presets: CTV live event, display remnant, in-stream video.
 
 **Honesty note:** simulator for learning/demo with fictional partners and seeded randomness. No real bidding, demand, or exchange ownership claimed.
